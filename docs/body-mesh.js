@@ -4,6 +4,44 @@ export const SKIN = 0;
 const MATERIAL_COUNT = 5;
 const HEADER_SIZE = (MATERIAL_COUNT + 1) * Uint32Array.BYTES_PER_ELEMENT;
 
+function anatomyShading(positions, normals, indices) {
+  const neighbors = Array.from({length: positions.count}, () => new Set());
+  for (let i = 0; i < indices.length; i += 3) {
+    for (let corner = 0; corner < 3; corner++) {
+      const adjacent = neighbors[indices[i + corner]];
+      adjacent.add(indices[i + (corner + 1) % 3]);
+      adjacent.add(indices[i + (corner + 2) % 3]);
+    }
+  }
+
+  // Estimate creases from the signed curvature of the body surface.
+  const curvature = new Float32Array(positions.count);
+  const center = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const offset = new THREE.Vector3();
+  for (const [index, adjacent] of neighbors.entries()) {
+    center.fromBufferAttribute(positions, index);
+    normal.fromBufferAttribute(normals, index);
+    let recess = 0;
+    let scale = 0;
+    for (const other of adjacent) {
+      offset.fromBufferAttribute(positions, other).sub(center);
+      recess += offset.dot(normal);
+      scale += offset.lengthSq();
+    }
+    const signedCurvature = recess / Math.max(scale, 1e-7);
+    curvature[index] = THREE.MathUtils.smoothstep(signedCurvature, .65, 9);
+  }
+
+  const shade = curvature.map((value, index) => {
+    const adjacent = neighbors[index];
+    let total = value * 2;
+    for (const other of adjacent) total += curvature[other];
+    return total / (adjacent.size + 2);
+  });
+  return new THREE.BufferAttribute(shade, 1);
+}
+
 export function readBody(buffer) {
   const header = new DataView(buffer, 0, HEADER_SIZE);
   const vertexCount = header.getUint32(0, true);
@@ -21,6 +59,7 @@ export function readBody(buffer) {
   const body = new THREE.BufferGeometry();
   body.setAttribute('position', positions);
   body.setAttribute('normal', normals);
+  body.setAttribute('anatomyShade', anatomyShading(positions, normals, indices));
   body.setIndex(new THREE.BufferAttribute(indices, 1));
   let start = 0;
   for (const [material, count] of counts.entries()) {

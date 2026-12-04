@@ -1,9 +1,10 @@
+import {addAnatomyLighting, createSkinMaterial} from './anatomy-light.js';
 import {buildArtistPreview} from './artist-preview.js?v=11';
 import { beginMobilePlacement, endMobilePlacement } from './mobile-editor.js?v=9';
 import * as THREE from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js?v=4';
 import {DecalGeometry} from './vendor/DecalGeometry.js';
-import {loadBodies, SKIN} from './body-mesh.js?v=6';
+import {loadBodies, SKIN} from './body-mesh.js?v=12';
 import {bindPlacement} from './placement.js?v=8';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const state={model:'female',region:'arm',side:'left',design:'botanical',size:100,width:100,rotation:0,opacity:90,ink:'original',strongLines:false,tone:'#dac3ad',mode:'orbit'};
@@ -94,7 +95,7 @@ function updateDecal(){if(!anchor||!texture)return;clearDecal();const n=anchor.n
  // Exclude inward-facing surfaces from projection to avoid ink leaking through thin limbs.
  const p=g.attributes.position,ns=g.attributes.normal,uv=g.attributes.uv,pp=[],nn=[],uu=[];
  for(let i=0;i<p.count;i+=3){const dot=(ns.getX(i)+ns.getX(i+1)+ns.getX(i+2))*n.x+(ns.getY(i)+ns.getY(i+1)+ns.getY(i+2))*n.y+(ns.getZ(i)+ns.getZ(i+1)+ns.getZ(i+2))*n.z;if(dot<=.35)continue;for(let j=0;j<3;j++){const k=i+j;pp.push(p.getX(k),p.getY(k),p.getZ(k));nn.push(ns.getX(k),ns.getY(k),ns.getZ(k));uu.push(uv.getX(k),uv.getY(k));}}
- g.dispose();const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uu,2));const mat=new THREE.MeshStandardMaterial({map:texture,transparent:true,opacity:state.opacity/100,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,roughness:1,metalness:0});decal=new THREE.Mesh(geo,mat);decal.renderOrder=2;scene.add(decal);
+ g.dispose();const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uu,2));const mat=new THREE.MeshStandardMaterial({map:texture,transparent:true,opacity:state.opacity/100,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,roughness:1,metalness:0});decal=new THREE.Mesh(geo,mat);decal.receiveShadow = true;decal.renderOrder=2;scene.add(decal);
 }
 const ray = new THREE.Raycaster();
 const fullViewTarget = new THREE.Vector3(0, 1.8, 0);
@@ -197,6 +198,7 @@ function setModel(name) {
   body.receiveShadow = true;
   scene.add(body);
   body.updateMatrixWorld(true);
+  renderer.shadowMap.needsUpdate = true;
 
   $$('[data-model]').forEach(button => button.classList.toggle('selected', button.dataset.model === name));
   $('#modelLabel').textContent = name === 'female' ? 'KADIN' : 'ERKEK';
@@ -206,11 +208,11 @@ function setModel(name) {
 
 function setMode(mode){state.mode=mode;controls.enabled=mode==='orbit';$('#orbitMode').classList.toggle('selected',mode==='orbit');$('#placeMode').classList.toggle('selected',mode==='place');$('#orbitMode').setAttribute('aria-pressed',String(mode==='orbit'));$('#placeMode').setAttribute('aria-pressed',String(mode==='place'));$('#hint').textContent=mode==='place'?'Taşı: dokun veya sürükle · İki parmak: boyut ve açı':'Sürükle: döndür · İmleç veya iki parmakla noktaya yakınlaş';viewport.style.cursor=mode==='place'?'crosshair':'grab';if(mode==='place'){controls.autoRotate=false;$('#auto').setAttribute('aria-pressed','false');}}
 function save(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),10000)}
-async function init(){try{scene=new THREE.Scene();renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.setClearColor(0,0);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;viewport.appendChild(renderer.domElement);camera=new THREE.PerspectiveCamera(38,1,.05,50);camera.position.set(.45,2.15,5.6);controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,1.8,0);controls.enableDamping=true;controls.enablePan=false;controls.minDistance=.7;controls.zoomToCursor=true;controls.maxDistance=8;controls.maxPolarAngle=Math.PI*.88;controls.autoRotateSpeed=.8;scene.add(new THREE.HemisphereLight(0xfff8ed,0x9e927f,1.95));const key=new THREE.DirectionalLight(0xfff4e8,2.1);key.position.set(-3,6,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-2;key.shadow.camera.right=2;key.shadow.camera.top=4;key.shadow.camera.bottom=-2;key.shadow.bias=-.001;scene.add(key);const fill=new THREE.DirectionalLight(0xeaf2ff,1.45);fill.position.set(3,4,-3);scene.add(fill);const floor=new THREE.Mesh(new THREE.CircleGeometry(1.25,80),new THREE.MeshStandardMaterial({color:'#d1d8c5',roughness:1,transparent:true,opacity:.65}));floor.rotation.x=-Math.PI/2;floor.position.y=.16;floor.receiveShadow=true;scene.add(floor);const ring=new THREE.Mesh(new THREE.RingGeometry(.95,.956,100),new THREE.MeshBasicMaterial({color:'#aab59d',transparent:true,opacity:.7,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.165;scene.add(ring);
+async function init(){try{scene=new THREE.Scene();renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.setClearColor(0,0);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.98;viewport.appendChild(renderer.domElement);camera=new THREE.PerspectiveCamera(38,1,.05,50);camera.position.set(.45,2.15,5.6);controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,1.8,0);controls.enableDamping=true;controls.enablePan=false;controls.minDistance=.7;controls.zoomToCursor=true;controls.maxDistance=8;controls.maxPolarAngle=Math.PI*.88;controls.autoRotateSpeed=.8;addAnatomyLighting(scene);const floor=new THREE.Mesh(new THREE.CircleGeometry(1.25,80),new THREE.MeshStandardMaterial({color:'#d1d8c5',roughness:1,transparent:true,opacity:.65}));floor.rotation.x=-Math.PI/2;floor.position.y=.16;floor.receiveShadow=true;scene.add(floor);const ring=new THREE.Mesh(new THREE.RingGeometry(.95,.956,100),new THREE.MeshBasicMaterial({color:'#aab59d',transparent:true,opacity:.7,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.165;scene.add(ring);
  new ResizeObserver(()=>{const w=viewport.clientWidth,h=viewport.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}).observe(viewport);
  anatomy = await loadBodies();
  bodyMaterials = [
-   new THREE.MeshStandardMaterial({color: state.tone, roughness: .84}),
+   createSkinMaterial(state.tone),
    new THREE.MeshStandardMaterial({color: '#30322f', roughness: .98}),
    new THREE.MeshStandardMaterial({color: '#352b26', roughness: .8}),
    new THREE.MeshStandardMaterial({color: '#c8b8a7', roughness: .55}),
