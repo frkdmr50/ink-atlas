@@ -4,7 +4,7 @@ Kadın ve erkek 3D modellerinde dövmenin yerini, yönünü ve yaklaşık boyutu
 
 - Örnek desen seç veya kendi görselini ekle. Eklediğin görsel tarayıcıda işlenir.
 - Bölgeyi ve varsa tarafını seç. Dövmeyi sürükleyebilir, boyutunu ve yönünü değiştirebilirsin.
-- **Sanatçı için görseli indir** düğmesi yerleşim referansını PNG olarak kaydeder.
+- **Sanatçı için görseli indir** düğmesi yakın planı, tam vücut görünümünü ve desenin tamamını yüksek çözünürlüklü tek PNG olarak kaydeder.
 
 ## Yerelde çalıştırma
 

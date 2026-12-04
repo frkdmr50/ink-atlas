@@ -1,4 +1,4 @@
-import {buildArtistPreview} from './artist-preview.js';
+import {buildArtistPreview} from './artist-preview.js?v=11';
 import { beginMobilePlacement, endMobilePlacement } from './mobile-editor.js?v=9';
 import * as THREE from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js?v=4';
@@ -400,7 +400,7 @@ async function init(){try{scene=new THREE.Scene();renderer=new THREE.WebGLRender
    }
    try {
      const preview = buildArtistPreview({
-       renderer, scene, camera, anchor, decal, region: state.region,
+       renderer, scene, camera, body, anchor, decal, artwork: texture.image, region: state.region,
        label: $('#regionLabel').textContent,
        ink: state.ink === 'original' ? null : inkNames[state.ink],
      });
