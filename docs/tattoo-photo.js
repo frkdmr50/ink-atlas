@@ -1,4 +1,4 @@
-import {analyzeTattooPhoto, extractTattooPixels} from './tattoo-extraction.js';
+import {analyzeTattooPhoto, extractTattooPixels} from './tattoo-extraction.js?v=18';
 
 export function createPhotoTattooPicker(applyArtwork) {
   const dialog = document.querySelector('#tattooPhoto');
@@ -11,7 +11,28 @@ export function createPhotoTattooPicker(applyArtwork) {
   const previewContext = preview.getContext('2d');
   const cropCanvas = document.createElement('canvas');
   const cropContext = cropCanvas.getContext('2d', {willReadFrequently: true});
-  let source, filename, region, start, pointerId, crop, analysis, extracted, frame = 0;
+  const shapeButtons = [...dialog.querySelectorAll('[data-photo-shape]')];
+  let source, filename, region, start, path, pointerId, crop, analysis, extracted, frame = 0;
+  let shape = 'rectangle';
+
+  function setShape(next) {
+    shape = next;
+    for (const button of shapeButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.photoShape === shape));
+    }
+  }
+
+  for (const button of shapeButtons) button.onclick = () => setShape(button.dataset.photoShape);
+
+  function trace(context, points, map = point => point) {
+    const first = map(points[0]);
+    context.moveTo(first.x, first.y);
+    for (const point of points.slice(1)) {
+      const at = map(point);
+      context.lineTo(at.x, at.y);
+    }
+    context.closePath();
+  }
 
   function fullRegion() {
     return {x: 0, y: 0, width: photo.width, height: photo.height};
@@ -19,15 +40,23 @@ export function createPhotoTattooPicker(applyArtwork) {
 
   function drawPhoto(selection = region) {
     sourceContext.drawImage(source, 0, 0, photo.width, photo.height);
-    const {x, y, width, height} = selection;
+    const {x, y, width, height, points} = selection;
     sourceContext.fillStyle = '#1728209c';
-    sourceContext.fillRect(0, 0, photo.width, y);
-    sourceContext.fillRect(0, y + height, photo.width, photo.height - y - height);
-    sourceContext.fillRect(0, y, x, height);
-    sourceContext.fillRect(x + width, y, photo.width - x - width, height);
+    sourceContext.beginPath();
+    sourceContext.rect(0, 0, photo.width, photo.height);
+    if (points) trace(sourceContext, points);
+    else sourceContext.rect(x, y, width, height);
+    sourceContext.fill('evenodd');
+
     sourceContext.strokeStyle = '#fff';
     sourceContext.lineWidth = Math.max(2, photo.width / 240);
-    sourceContext.strokeRect(x, y, width, height);
+    if (points) {
+      sourceContext.beginPath();
+      trace(sourceContext, points);
+      sourceContext.stroke();
+    } else {
+      sourceContext.strokeRect(x, y, width, height);
+    }
   }
 
   function updateCrop() {
@@ -37,15 +66,25 @@ export function createPhotoTattooPicker(applyArtwork) {
     const quality = Math.min(1, 960 / Math.max(originalWidth, originalHeight));
     cropCanvas.width = Math.max(1, Math.round(originalWidth * quality));
     cropCanvas.height = Math.max(1, Math.round(originalHeight * quality));
+    cropContext.save();
+    if (region.points) {
+      cropContext.beginPath();
+      trace(cropContext, region.points, point => ({
+        x: (point.x - region.x) / region.width * cropCanvas.width,
+        y: (point.y - region.y) / region.height * cropCanvas.height,
+      }));
+      cropContext.clip('evenodd');
+    }
     cropContext.drawImage(source, region.x * scale, region.y * source.naturalHeight / photo.height,
       originalWidth, originalHeight, 0, 0, cropCanvas.width, cropCanvas.height);
+    cropContext.restore();
     crop = cropContext.getImageData(0, 0, cropCanvas.width, cropCanvas.height);
     analysis = analyzeTattooPhoto(crop);
   }
 
   function renderExtraction() {
     frame = 0;
-    const {pixels, bounds} = extractTattooPixels(crop, analysis, Number(cleanup.value));
+    const {pixels, bounds} = extractTattooPixels(crop, analysis, Number(cleanup.value), Boolean(region.points));
     apply.disabled = !bounds;
     status.textContent = bounds ? '' : 'Dövme belirginleşmedi. Alanı daralt veya cilt temizliğini azalt.';
     if (!bounds) {
@@ -89,20 +128,44 @@ export function createPhotoTattooPicker(applyArtwork) {
     };
   }
 
+  function freehandRegion(points) {
+    let left = photo.width, right = 0, top = photo.height, bottom = 0;
+    for (const point of points) {
+      left = Math.min(left, point.x);
+      right = Math.max(right, point.x);
+      top = Math.min(top, point.y);
+      bottom = Math.max(bottom, point.y);
+    }
+    return {x: left, y: top, width: right - left, height: bottom - top, points};
+  }
+
   photo.addEventListener('pointerdown', event => {
     if (pointerId !== undefined || event.button !== 0) return;
     pointerId = event.pointerId;
     start = position(event);
+    path = shape === 'freehand' ? [start] : null;
     photo.setPointerCapture(pointerId);
   });
   photo.addEventListener('pointermove', event => {
-    if (event.pointerId === pointerId) drawPhoto(dragRegion(position(event)));
+    if (event.pointerId !== pointerId) return;
+    const end = position(event);
+    if (path) {
+      const previous = path.at(-1);
+      if (Math.hypot(end.x - previous.x, end.y - previous.y) < 2) return;
+      path.push(end);
+      drawPhoto(freehandRegion(path));
+    } else {
+      drawPhoto(dragRegion(end));
+    }
   });
   photo.addEventListener('pointerup', event => {
     if (event.pointerId !== pointerId) return;
-    const selection = dragRegion(position(event));
+    const end = position(event);
+    if (path) path.push(end);
+    const selection = path ? freehandRegion(path) : dragRegion(end);
     pointerId = undefined;
-    if (selection.width >= 6 && selection.height >= 6) {
+    path = null;
+    if (selection.width >= 6 && selection.height >= 6 && (!selection.points || selection.points.length >= 4)) {
       region = selection;
       scheduleExtraction(true);
     }
@@ -112,6 +175,7 @@ export function createPhotoTattooPicker(applyArtwork) {
     photo.addEventListener(type, event => {
       if (event.pointerId !== pointerId) return;
       pointerId = undefined;
+      path = null;
       drawPhoto();
     });
   }
@@ -122,6 +186,8 @@ export function createPhotoTattooPicker(applyArtwork) {
     const sizeChange = event.key === '+' || event.key === '=' ? 1 : event.key === '-' ? -1 : 0;
     if (!offset && !sizeChange) return;
     event.preventDefault();
+    if (region.points) region = {x: region.x, y: region.y, width: region.width, height: region.height};
+    setShape('rectangle');
     const step = Math.max(6, Math.round(Math.min(photo.width, photo.height) / 24));
     if (offset) {
       region.x = Math.min(photo.width - region.width, Math.max(0, region.x + offset[0] * step));
@@ -169,6 +235,7 @@ export function createPhotoTattooPicker(applyArtwork) {
     photo.width = Math.max(1, Math.round(source.naturalWidth * ratio));
     photo.height = Math.max(1, Math.round(source.naturalHeight * ratio));
     region = fullRegion();
+    setShape('rectangle');
     cleanup.value = '36';
     status.textContent = '';
     previewContext.clearRect(0, 0, preview.width, preview.height);

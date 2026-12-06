@@ -296,3 +296,11 @@
   .photo-picker-grid canvas { max-height: min(36svh, 240px); }
   .photo-picker-actions { flex-direction: column-reverse; align-items: stretch; }
 }
+
+.photo-selection-tools { display: flex; gap: 6px; margin-bottom: 8px; }
+.photo-selection-tools button { flex: 1; }
+#tattooPhoto .photo-selection-tools [aria-pressed="true"] {
+  color: white;
+  background: var(--green);
+  border-color: var(--green);
+}

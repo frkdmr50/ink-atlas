@@ -14,10 +14,17 @@ export function analyzeTattooPhoto({data, width, height}) {
   const perimeter = new Uint32Array(256);
   let count = 0, red = 0, green = 0, blue = 0;
   const border = Math.max(2, Math.round(Math.min(width, height) * .08));
+  function nearEdge(x, y) {
+    if (x < border || x >= width - border || y < border || y >= height - border) return true;
+    return data[((y - border) * width + x) * 4 + 3] < 192
+      || data[((y + border) * width + x) * 4 + 3] < 192
+      || data[(y * width + x - border) * 4 + 3] < 192
+      || data[(y * width + x + border) * 4 + 3] < 192;
+  }
 
   for (let y = 0; y < height; y += 3) {
     for (let x = 0; x < width; x += 3) {
-      if (x >= border && x < width - border && y >= border && y < height - border) continue;
+      if (!nearEdge(x, y)) continue;
       const i = (y * width + x) * 4;
       if (data[i + 3] < 192) continue;
       const r = data[i], g = data[i + 1], b = data[i + 2];
@@ -30,7 +37,7 @@ export function analyzeTattooPhoto({data, width, height}) {
   let skinCount = 0;
   for (let y = 0; y < height; y += 3) {
     for (let x = 0; x < width; x += 3) {
-      if (x >= border && x < width - border && y >= border && y < height - border) continue;
+      if (!nearEdge(x, y)) continue;
       const i = (y * width + x) * 4;
       const r = data[i], g = data[i + 1], b = data[i + 2];
       if (data[i + 3] < 192 || Math.abs(brightness(r, g, b) - reference) > 19) continue;
@@ -70,7 +77,7 @@ export function analyzeTattooPhoto({data, width, height}) {
   return {step, columns, illumination, skin, skinLight};
 }
 
-function discardBackgroundComponents(pixels, width, height) {
+function discardBackgroundComponents(pixels, width, height, freehand) {
   const visited = new Uint8Array(width * height);
   const queue = new Int32Array(visited.length);
   const minimum = Math.max(3, Math.round(visited.length * .000015));
@@ -84,25 +91,33 @@ function discardBackgroundComponents(pixels, width, height) {
 
   for (let start = 0; start < visited.length; start++) {
     let tail = visit(start, 0);
-    let borderPixels = 0;
+    let top = 0, bottom = 0, left = 0, right = 0;
     for (let head = 0; head < tail; head++) {
       const i = queue[head], x = i % width, y = Math.floor(i / width);
-      if (x === 0 || x === width - 1 || y === 0 || y === height - 1) borderPixels++;
+      if (x === 0) left++;
+      if (x === width - 1) right++;
+      if (y === 0) top++;
+      if (y === height - 1) bottom++;
       if (x > 0) tail = visit(i - 1, tail);
       if (x < width - 1) tail = visit(i + 1, tail);
       if (y > 0) tail = visit(i - width, tail);
       if (y < height - 1) tail = visit(i + width, tail);
     }
-    if (tail < minimum || borderPixels > Math.max(7, Math.min(width, height) * .075)) {
+    // Only discard regions that substantially span an edge and a perpendicular edge.
+    // A tattoo that simply touches the selection boundary should remain intact.
+    const spansCorner = Math.max(left, right) > height * .24 && Math.max(top, bottom) > width * .24;
+    const runsAlongEdge = (Math.max(left, right) > height * .6 && top && bottom)
+      || (Math.max(top, bottom) > width * .6 && left && right);
+    if (tail < minimum || (!freehand && (spansCorner || runsAlongEdge))) {
       for (let j = 0; j < tail; j++) pixels[queue[j] * 4 + 3] = 0;
     }
   }
 }
 
-export function extractTattooPixels({data, width, height}, analysis, cleanup) {
+export function extractTattooPixels({data, width, height}, analysis, cleanup, freehand = false) {
   const {step, columns, illumination, skin, skinLight} = analysis;
   const pixels = new Uint8ClampedArray(data.length);
-  const threshold = .055 + cleanup / 100 * .24;
+  const threshold = .045 + cleanup / 100 * .22;
   for (let y = 0; y < height; y++) {
     const row = Math.floor(y / step), fy = y / step - row;
     for (let x = 0; x < width; x++) {
@@ -123,7 +138,7 @@ export function extractTattooPixels({data, width, height}, analysis, cleanup) {
       ) / Math.max(105, background);
       const signal = Math.max(darkInk, pigment * .85);
       const t = clamp((signal - threshold) / .36, 0, 1);
-      const opacity = t * t * (3 - 2 * t);
+      const opacity = t * (2 - t);
       if (opacity * data[i + 3] < 12) continue;
 
       const skinScale = background / Math.max(1, skinLight);
@@ -135,7 +150,7 @@ export function extractTattooPixels({data, width, height}, analysis, cleanup) {
       pixels[i + 3] = opacity * data[i + 3];
     }
   }
-  discardBackgroundComponents(pixels, width, height);
+  discardBackgroundComponents(pixels, width, height, freehand);
 
   let left = width, right = -1, top = height, bottom = -1;
   for (let y = 0, i = 3; y < height; y++) {
