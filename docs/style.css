@@ -304,3 +304,7 @@
   background: var(--green);
   border-color: var(--green);
 }
+
+.photo-eraser-tools { margin: 8px 0 0; }
+.photo-eraser-tools button:disabled { opacity: .55; cursor: default; }
+#tattooPhotoPreview.is-erasing { touch-action: none; cursor: crosshair; }

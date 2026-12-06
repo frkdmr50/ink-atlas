@@ -1,4 +1,4 @@
-import {analyzeTattooPhoto, extractTattooPixels} from './tattoo-extraction.js?v=18';
+import {analyzeTattooPhoto, extractTattooPixels, tattooBounds} from './tattoo-extraction.js?v=19';
 
 export function createPhotoTattooPicker(applyArtwork) {
   const dialog = document.querySelector('#tattooPhoto');
@@ -7,12 +7,16 @@ export function createPhotoTattooPicker(applyArtwork) {
   const cleanup = dialog.querySelector('#tattooPhotoCleanup');
   const status = dialog.querySelector('#tattooPhotoStatus');
   const apply = dialog.querySelector('#applyTattooPhoto');
+  const eraser = dialog.querySelector('#tattooPhotoErase');
+  const undoErase = dialog.querySelector('#tattooPhotoUndoErase');
   const sourceContext = photo.getContext('2d');
   const previewContext = preview.getContext('2d');
   const cropCanvas = document.createElement('canvas');
   const cropContext = cropCanvas.getContext('2d', {willReadFrequently: true});
   const shapeButtons = [...dialog.querySelectorAll('[data-photo-shape]')];
   let source, filename, region, start, path, pointerId, crop, analysis, extracted, frame = 0;
+  let worker, workerCrop, workerUnavailable = false, revision = 0, result, visibleBounds, cropDirty = false;
+  let strokes = [], activeStroke = null, erasePointer, erasing = false;
   let shape = 'rectangle';
 
   function setShape(next) {
@@ -79,23 +83,57 @@ export function createPhotoTattooPicker(applyArtwork) {
       originalWidth, originalHeight, 0, 0, cropCanvas.width, cropCanvas.height);
     cropContext.restore();
     crop = cropContext.getImageData(0, 0, cropCanvas.width, cropCanvas.height);
-    analysis = analyzeTattooPhoto(crop);
+    analysis = null;
   }
 
-  function renderExtraction() {
-    frame = 0;
-    const {pixels, bounds} = extractTattooPixels(crop, analysis, Number(cleanup.value), Boolean(region.points));
+  function setEraser(active) {
+    erasing = active;
+    eraser.setAttribute('aria-pressed', String(erasing));
+    preview.classList.toggle('is-erasing', erasing);
+  }
+
+  function paintStroke(context, stroke, map = point => point, scale = 1) {
+    const first = map(stroke.points[0]);
+    context.save();
+    context.globalCompositeOperation = 'destination-out';
+    context.lineWidth = stroke.radius * 2 * scale;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.beginPath();
+    context.moveTo(first.x, first.y);
+    if (stroke.points.length === 1) context.lineTo(first.x + .01, first.y);
+    for (const point of stroke.points.slice(1)) {
+      const mapped = map(point);
+      context.lineTo(mapped.x, mapped.y);
+    }
+    context.stroke();
+    context.restore();
+  }
+
+  function drawResult() {
+    let bounds = result.bounds;
+    if (bounds) {
+      cropContext.putImageData(new ImageData(result.pixels, crop.width, crop.height), 0, 0);
+      if (strokes.length) {
+        for (const stroke of strokes) paintStroke(cropContext, stroke);
+        bounds = tattooBounds(cropContext.getImageData(0, 0, crop.width, crop.height).data, crop.width, crop.height);
+      }
+    }
+
+    visibleBounds = bounds;
     apply.disabled = !bounds;
-    status.textContent = bounds ? '' : 'Dövme belirginleşmedi. Alanı daralt veya cilt temizliğini azalt.';
+    eraser.disabled = !bounds;
+    undoErase.disabled = !strokes.length;
+    status.textContent = bounds ? '' : 'Dövme belirginleşmedi. Seçimi düzelt, temizliği azalt veya silmeyi geri al.';
     if (!bounds) {
       previewContext.clearRect(0, 0, preview.width, preview.height);
       extracted = null;
+      if (erasing) setEraser(false);
       return;
     }
 
     const {left, right, top, bottom} = bounds;
-    cropContext.putImageData(new ImageData(pixels, crop.width, crop.height), 0, 0);
-    extracted = document.createElement('canvas');
+    if (!extracted) extracted = document.createElement('canvas');
     extracted.width = right - left + 1;
     extracted.height = bottom - top + 1;
     extracted.getContext('2d').drawImage(cropCanvas, left, top, extracted.width, extracted.height,
@@ -106,12 +144,135 @@ export function createPhotoTattooPicker(applyArtwork) {
     previewContext.drawImage(extracted, 0, 0, preview.width, preview.height);
   }
 
+  function extractLocally() {
+    analysis ??= analyzeTattooPhoto(crop);
+    result = extractTattooPixels(crop, analysis, Number(cleanup.value), Boolean(region.points));
+    drawResult();
+  }
+
+  function fallBack() {
+    worker?.terminate();
+    worker = workerCrop = null;
+    workerUnavailable = true;
+    if (dialog.open && crop && !frame && !cropDirty) extractLocally();
+  }
+
   function scheduleExtraction(refreshCrop) {
     if (frame) cancelAnimationFrame(frame);
+    const id = ++revision;
     apply.disabled = true;
-    if (refreshCrop) updateCrop();
-    frame = requestAnimationFrame(renderExtraction);
+    eraser.disabled = true;
+    undoErase.disabled = true;
+    activeStroke = null;
+    erasePointer = undefined;
+    if (refreshCrop) {
+      cropDirty = true;
+      status.textContent = "Dövme ayıklanıyor…";
+      strokes = [];
+      setEraser(false);
+    }
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (cropDirty) {
+        updateCrop();
+        cropDirty = false;
+      }
+      if (!workerUnavailable && !worker && typeof Worker === 'function') {
+        try {
+          worker = new Worker(new URL('./tattoo-photo-worker.js?v=19', import.meta.url), {type: 'module'});
+          worker.onmessage = ({data}) => {
+            if (!dialog.open || data.id !== revision) return;
+            if (data.error) {
+              fallBack();
+              return;
+            }
+            result = data;
+            drawResult();
+          };
+          worker.onerror = event => {
+            event.preventDefault();
+            fallBack();
+          };
+        } catch {
+          workerUnavailable = true;
+        }
+      }
+      if (!worker) {
+        extractLocally();
+        return;
+      }
+      try {
+        worker.postMessage({
+          id, source: workerCrop === crop ? null : crop,
+          cleanup: Number(cleanup.value), freehand: Boolean(region.points),
+        });
+        workerCrop = crop;
+      } catch {
+        fallBack();
+      }
+    });
   }
+
+  function erasePoint(event) {
+    const rect = preview.getBoundingClientRect();
+    const width = visibleBounds.right - visibleBounds.left + 1;
+    const height = visibleBounds.bottom - visibleBounds.top + 1;
+    return {
+      x: visibleBounds.left + (event.clientX - rect.left) * width / rect.width,
+      y: visibleBounds.top + (event.clientY - rect.top) * height / rect.height,
+      radius: Math.max(2, 12 * width / rect.width),
+    };
+  }
+
+  function previewStroke(points) {
+    const scaleX = preview.width / extracted.width, scaleY = preview.height / extracted.height;
+    paintStroke(previewContext, {points, radius: activeStroke.radius}, point => ({
+      x: (point.x - visibleBounds.left) * scaleX,
+      y: (point.y - visibleBounds.top) * scaleY,
+    }), scaleX);
+  }
+
+  eraser.onclick = () => setEraser(!erasing);
+  undoErase.onclick = () => {
+    if (!result || !strokes.length) return;
+    strokes.pop();
+    drawResult();
+  };
+  preview.addEventListener('pointerdown', event => {
+    if (!erasing || eraser.disabled || !visibleBounds || erasePointer !== undefined || event.button !== 0) return;
+    const point = erasePoint(event);
+    activeStroke = {points: [point], radius: point.radius};
+    erasePointer = event.pointerId;
+    apply.disabled = true;
+    undoErase.disabled = true;
+    preview.setPointerCapture(erasePointer);
+    previewStroke([point]);
+  });
+  preview.addEventListener('pointermove', event => {
+    if (event.pointerId !== erasePointer) return;
+    const point = erasePoint(event);
+    const previous = activeStroke.points.at(-1);
+    if (Math.hypot(point.x - previous.x, point.y - previous.y) < 1) return;
+    activeStroke.points.push(point);
+    previewStroke([previous, point]);
+  });
+  function endErase(event, commit) {
+    if (event.pointerId !== erasePointer) return;
+    if (commit) {
+      const point = erasePoint(event);
+      const previous = activeStroke.points.at(-1);
+      if (Math.hypot(point.x - previous.x, point.y - previous.y) >= 1) {
+        activeStroke.points.push(point);
+      }
+      strokes.push(activeStroke);
+    }
+    erasePointer = undefined;
+    activeStroke = null;
+    drawResult();
+  }
+  preview.addEventListener('pointerup', event => endErase(event, true));
+  preview.addEventListener('pointercancel', event => endErase(event, false));
+  preview.addEventListener('lostpointercapture', event => endErase(event, false));
 
   function position(event) {
     const rect = photo.getBoundingClientRect();
@@ -223,7 +384,14 @@ export function createPhotoTattooPicker(applyArtwork) {
     if (dialog.open) return;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
+    revision++;
+    cropDirty = false;
+    worker?.terminate();
+    worker = workerCrop = result = visibleBounds = null;
     source = extracted = crop = analysis = null;
+    activeStroke = null;
+    erasePointer = undefined;
+    strokes = [];
     pointerId = undefined;
     cropCanvas.width = photo.width = preview.width = 1;
   });

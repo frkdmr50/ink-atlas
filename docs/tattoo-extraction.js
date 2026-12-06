@@ -152,6 +152,11 @@ export function extractTattooPixels({data, width, height}, analysis, cleanup, fr
   }
   discardBackgroundComponents(pixels, width, height, freehand);
 
+  return {pixels, bounds: tattooBounds(pixels, width, height)};
+}
+
+export function tattooBounds(pixels, width, height) {
+
   let left = width, right = -1, top = height, bottom = -1;
   for (let y = 0, i = 3; y < height; y++) {
     for (let x = 0; x < width; x++, i += 4) {
@@ -160,10 +165,10 @@ export function extractTattooPixels({data, width, height}, analysis, cleanup, fr
       top = Math.min(top, y); bottom = Math.max(bottom, y);
     }
   }
-  if (right < left) return {pixels, bounds: null};
+  if (right < left) return null;
   const padding = Math.max(3, Math.round(Math.max(right - left, bottom - top) * .04));
-  return {pixels, bounds: {
+  return {
     left: Math.max(0, left - padding), top: Math.max(0, top - padding),
     right: Math.min(width - 1, right + padding), bottom: Math.min(height - 1, bottom + padding),
-  }};
+  };
 }

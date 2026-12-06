@@ -1,4 +1,4 @@
-import {createPhotoTattooPicker} from './tattoo-photo.js?v=18';
+import {createPhotoTattooPicker} from './tattoo-photo.js?v=19';
 import {addAnatomyLighting, createSkinMaterial} from './anatomy-light.js';
 import {buildArtistPreview} from './artist-preview.js?v=11';
 import { beginMobilePlacement, endMobilePlacement } from './mobile-editor.js?v=9';
