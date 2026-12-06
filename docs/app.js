@@ -4,7 +4,7 @@ import { beginMobilePlacement, endMobilePlacement } from './mobile-editor.js?v=9
 import * as THREE from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js?v=4';
 import {DecalGeometry} from './vendor/DecalGeometry.js';
-import {loadBodies, SKIN} from './body-mesh.js?v=12';
+import {loadBodies, SKIN} from './body-mesh.js?v=13';
 import {bindPlacement} from './placement.js?v=8';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const state={model:'female',region:'arm',side:'left',design:'botanical',size:100,width:100,rotation:0,opacity:90,ink:'original',strongLines:false,tone:'#dac3ad',mode:'orbit'};
@@ -213,8 +213,8 @@ async function init(){try{scene=new THREE.Scene();renderer=new THREE.WebGLRender
  anatomy = await loadBodies();
  bodyMaterials = [
    createSkinMaterial(state.tone),
-   new THREE.MeshStandardMaterial({color: '#30322f', roughness: .98}),
-   new THREE.MeshStandardMaterial({color: '#352b26', roughness: .8}),
+   new THREE.MeshStandardMaterial({color: '#424441', roughness: .92}),
+   new THREE.MeshStandardMaterial({color: '#382b24', roughness: .72}),
    new THREE.MeshStandardMaterial({color: '#c8b8a7', roughness: .55}),
    new THREE.MeshStandardMaterial({color: '#42372e', roughness: .45}),
  ];

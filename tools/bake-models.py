@@ -35,6 +35,45 @@ def load_target(name, weight):
             index, *delta = line.split()
             yield int(index), np.array(delta, dtype=float) * weight
 
+def shape_anatomy(points, height, female):
+    """Model soft anatomical landmarks without embossing lines onto the skin."""
+    x = np.abs(points[:, 0])
+    y = (points[:, 1] - .17) / height
+    z = points[:, 2].copy()
+
+    def contour(cx, cy, sx, sy):
+        distance = ((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2
+        return np.exp(-distance) * np.clip(1 - distance / 9, 0, 1)
+
+    front = np.clip((z - .025) / .15, 0, 1)
+    back = np.clip((-z - .032) / .14, 0, 1)
+    strength = .68 if female else 1.0
+
+    # Deltoids and collarbones on both models. Male pectorals and abdominal definition
+    # stay shallow enough for the decal projection to follow the same continuous surface.
+    collarbone = contour(.155, .803, .108, .011)
+    sternum = contour(0, .764, .028, .035)
+    pectoral = contour(.171, .773, .096, .024)
+    oblique = contour(.158, .649, .045, .058)
+    abdomen = sum(contour(.064, level, .046, .019) for level in (.682, .645, .609))
+    points[:, 2] += front * (
+        .011 * collarbone + .009 * oblique
+        + (0 if female else .025 * pectoral - .009 * sternum + .013 * abdomen)
+    )
+
+    # Two scapular planes and a shallow spinal channel follow the back curvature.
+    shoulder_blade = contour(.157, .766, .089, .043)
+    latissimus = contour(.187, .699, .072, .054)
+    spinal_channel = contour(0, .707, .032, .100)
+    calf = contour(.298 if female else .324, .211, .088, .058)
+    points[:, 2] -= back * strength * (
+        .022 * shoulder_blade + .017 * latissimus - .018 * spinal_channel + .016 * calf
+    )
+
+    shoulder = contour(.350 if female else .397, .811, .075, .028)
+    points[:, 0] += np.sign(points[:, 0]) * shoulder * (.013 if female else .022)
+
+
 def bake(model):
     female = model == "female"
     points = base.copy()
@@ -60,10 +99,12 @@ def bake(model):
         above_hip = points[:, 1] > 1.72
         influence = np.where(above_hip, np.clip((outward + .025) / .27, 0, 1), 0)
         influence = influence * influence * (3 - 2 * influence)
-        theta = -.19 * influence
+        theta = (-.23 if female else -.22) * influence
         dy = points[:, 1] - pivot[1]
         points[:, 0] = pivot[0] + sign * (outward * np.cos(theta) - dy * np.sin(theta))
         points[:, 1] = pivot[1] + outward * np.sin(theta) + dy * np.cos(theta)
+
+    shape_anatomy(points, variant_height, female)
 
     normals = np.zeros_like(points)
     for tris in triangles.values():
@@ -78,17 +119,22 @@ def bake(model):
     x = abs(points[:, 0])
     y = (points[:, 1] - .17) / variant_height
     z = points[:, 2]
-    shorts = np.minimum.reduce([y - .432 - .025 * x, .565 - .035 * x - y, .63 - x])
+    hem = .429 if female else .413
+    shorts = np.minimum.reduce([y - hem - .022 * x, .562 - .029 * x - y, .63 - x])
     if female:
         front = np.clip((z + .04) / .35, 0, 1)
         neckline = .765 - .025 * front
         band = np.minimum.reduce([y - .685, neckline - y, .285 - x])
         straps = np.minimum.reduce([y - .72, .845 - y, x - .142, .229 - x])
-        bra = np.maximum(band, straps)
+        back_panel = np.minimum.reduce([y - .697, .844 - y, .105 + 2.3 * (y - .778) ** 2 - x])
+        bra = np.maximum(band, np.where(z > -.015, straps, np.maximum(straps, back_panel)))
     else:
         bra = np.full(len(points), -1.0)
     clothes = np.maximum(shorts, bra)
-    hairline = .896 + .054 * np.clip((z + .04) / .32, 0, 1) + .035 * np.clip((x - .14) / .085, 0, 1)
+    front_scalp = np.clip((z + .04) / .32, 0, 1)
+    temple = .028 * np.clip((x - .135) / .085, 0, 1)
+    sweep = .010 * np.tanh((points[:, 0] + .028) / .082) * front_scalp
+    hairline = (.898 if female else .908) + .049 * front_scalp + temple + sweep
     hair = y - hairline
 
     packed = []
