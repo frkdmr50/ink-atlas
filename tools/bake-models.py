@@ -103,6 +103,8 @@ def bake(model):
         dy = points[:, 1] - pivot[1]
         points[:, 0] = pivot[0] + sign * (outward * np.cos(theta) - dy * np.sin(theta))
         points[:, 1] = pivot[1] + outward * np.sin(theta) + dy * np.cos(theta)
+        # Match the full-front reference arm span while leaving the torso intact.
+        points[:, 0] -= sign * np.maximum(outward, 0) * influence * (.033 if female else .012)
 
     shape_anatomy(points, variant_height, female)
 

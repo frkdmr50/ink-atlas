@@ -4,12 +4,24 @@ import { beginMobilePlacement, endMobilePlacement } from './mobile-editor.js?v=9
 import * as THREE from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js?v=4';
 import {DecalGeometry} from './vendor/DecalGeometry.js';
-import {loadBodies, SKIN} from './body-mesh.js?v=13';
+import {loadBodies, SKIN} from './body-mesh.js?v=14';
 import {bindPlacement} from './placement.js?v=8';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const state={model:'female',region:'arm',side:'left',design:'botanical',size:100,width:100,rotation:0,opacity:90,ink:'original',strongLines:false,tone:'#dac3ad',mode:'orbit'};
 let scene,camera,renderer,controls,body,decal,texture,anchor,rawImage=null,toastTimer;
 const viewport=$('#viewport');
+let sceneFrame = 0;
+
+function requestSceneRender() {
+  if (sceneFrame) return;
+  sceneFrame = requestAnimationFrame(() => {
+    sceneFrame = 0;
+    if (!body) return;
+    controls.update();
+    renderer.render(scene, camera);
+    if (controls.autoRotate) requestSceneRender();
+  });
+}
 let anatomy, bodyMaterials, tattooSurface;
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),3500)}
 function sampleArt(name){const c=document.createElement('canvas');c.width=c.height=1024;const ctx=c.getContext('2d');ctx.strokeStyle='#18231d';ctx.fillStyle='#18231d';ctx.lineWidth=7;ctx.lineCap='round';ctx.lineJoin='round';
@@ -95,7 +107,7 @@ function updateDecal(){if(!anchor||!texture)return;clearDecal();const n=anchor.n
  // Exclude inward-facing surfaces from projection to avoid ink leaking through thin limbs.
  const p=g.attributes.position,ns=g.attributes.normal,uv=g.attributes.uv,pp=[],nn=[],uu=[];
  for(let i=0;i<p.count;i+=3){const dot=(ns.getX(i)+ns.getX(i+1)+ns.getX(i+2))*n.x+(ns.getY(i)+ns.getY(i+1)+ns.getY(i+2))*n.y+(ns.getZ(i)+ns.getZ(i+1)+ns.getZ(i+2))*n.z;if(dot<=.35)continue;for(let j=0;j<3;j++){const k=i+j;pp.push(p.getX(k),p.getY(k),p.getZ(k));nn.push(ns.getX(k),ns.getY(k),ns.getZ(k));uu.push(uv.getX(k),uv.getY(k));}}
- g.dispose();const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uu,2));const mat=new THREE.MeshStandardMaterial({map:texture,transparent:true,opacity:state.opacity/100,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,roughness:1,metalness:0});decal=new THREE.Mesh(geo,mat);decal.receiveShadow = true;decal.renderOrder=2;scene.add(decal);
+ g.dispose();const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uu,2));const mat=new THREE.MeshStandardMaterial({map:texture,transparent:true,opacity:state.opacity/100,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,roughness:1,metalness:0});decal=new THREE.Mesh(geo,mat);decal.receiveShadow = true;decal.renderOrder=2;scene.add(decal);requestSceneRender();
 }
 const ray = new THREE.Raycaster();
 const fullViewTarget = new THREE.Vector3(0, 1.8, 0);
@@ -110,6 +122,7 @@ function moveCamera(position, target) {
   controls.target.copy(target);
   controls.update();
   controls.enableDamping = true;
+  requestSceneRender();
 }
 
 function showFullView(x, y, z) {
@@ -199,6 +212,7 @@ function setModel(name) {
   scene.add(body);
   body.updateMatrixWorld(true);
   renderer.shadowMap.needsUpdate = true;
+  requestSceneRender();
 
   $$('[data-model]').forEach(button => button.classList.toggle('selected', button.dataset.model === name));
   $('#modelLabel').textContent = name === 'female' ? 'KADIN' : 'ERKEK';
@@ -209,7 +223,19 @@ function setModel(name) {
 function setMode(mode){state.mode=mode;controls.enabled=mode==='orbit';$('#orbitMode').classList.toggle('selected',mode==='orbit');$('#placeMode').classList.toggle('selected',mode==='place');$('#orbitMode').setAttribute('aria-pressed',String(mode==='orbit'));$('#placeMode').setAttribute('aria-pressed',String(mode==='place'));$('#hint').textContent=mode==='place'?'Taşı: dokun veya sürükle · İki parmak: boyut ve açı':'Sürükle: döndür · İmleç veya iki parmakla noktaya yakınlaş';viewport.style.cursor=mode==='place'?'crosshair':'grab';if(mode==='place'){controls.autoRotate=false;$('#auto').setAttribute('aria-pressed','false');}}
 function save(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 async function init(){try{scene=new THREE.Scene();renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.setClearColor(0,0);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.98;viewport.appendChild(renderer.domElement);camera=new THREE.PerspectiveCamera(38,1,.05,50);camera.position.set(.45,2.15,5.6);controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,1.8,0);controls.enableDamping=true;controls.enablePan=false;controls.minDistance=.7;controls.zoomToCursor=true;controls.maxDistance=8;controls.maxPolarAngle=Math.PI*.88;controls.autoRotateSpeed=.8;addAnatomyLighting(scene);const floor=new THREE.Mesh(new THREE.CircleGeometry(1.25,80),new THREE.MeshStandardMaterial({color:'#d1d8c5',roughness:1,transparent:true,opacity:.65}));floor.rotation.x=-Math.PI/2;floor.position.y=.16;floor.receiveShadow=true;scene.add(floor);const ring=new THREE.Mesh(new THREE.RingGeometry(.95,.956,100),new THREE.MeshBasicMaterial({color:'#aab59d',transparent:true,opacity:.7,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.165;scene.add(ring);
- new ResizeObserver(()=>{const w=viewport.clientWidth,h=viewport.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}).observe(viewport);
+ controls.addEventListener('change', requestSceneRender);
+ renderer.domElement.addEventListener('webglcontextrestored', () => {
+   renderer.shadowMap.needsUpdate = true;
+   requestSceneRender();
+ });
+ new ResizeObserver(() => {
+   const w = viewport.clientWidth, h = viewport.clientHeight;
+   if (!w || !h) return;
+   renderer.setSize(w, h);
+   camera.aspect = w / h;
+   camera.updateProjectionMatrix();
+   requestSceneRender();
+ }).observe(viewport);
  anatomy = await loadBodies();
  bodyMaterials = [
    createSkinMaterial(state.tone),
@@ -222,8 +248,8 @@ async function init(){try{scene=new THREE.Scene();renderer=new THREE.WebGLRender
  useArt(sampleArt('botanical'));
  setMode('orbit');
  $('#loading').style.display = 'none';
- renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera)});
- $$('[data-tone]').forEach(b=>b.onclick=()=>{state.tone=b.dataset.tone;bodyMaterials[SKIN].color.set(state.tone);$$('[data-tone]').forEach(x=>x.classList.toggle('selected',x===b))});
+ requestSceneRender();
+ $$('[data-tone]').forEach(b=>b.onclick=()=>{state.tone=b.dataset.tone;bodyMaterials[SKIN].color.set(state.tone);requestSceneRender();$$('[data-tone]').forEach(x=>x.classList.toggle('selected',x===b))});
  $$('[data-design]').forEach(b=>b.onclick=()=>{rawImage=null;state.design=b.dataset.design;$('#upload').value='';$$('[data-design]').forEach(x=>x.classList.toggle('selected',x===b));useArt(sampleArt(state.design));$('#fileInfo').textContent='Özgün demo çizimi · '+b.textContent.replace(/[❧◎〰]/g,'').trim();$('#artLabel').textContent=b.textContent.replace(/[❧◎〰]/g,'').trim().toLocaleUpperCase('tr')+' / DEMO';});
  const transformFields = ['size', 'width', 'rotation'];
  const editFields = [...transformFields, 'opacity'];
@@ -378,6 +404,7 @@ async function init(){try{scene=new THREE.Scene();renderer=new THREE.WebGLRender
  $('#auto').onclick = () => {
    setMode('orbit');
    controls.autoRotate = !controls.autoRotate;
+   requestSceneRender();
    $('#auto').setAttribute('aria-pressed', String(controls.autoRotate));
  };
  $('#upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)){toast('PNG, JPG veya WebP seç.');return}if(f.size>10*1024*1024){toast('En fazla 10 MB boyutunda bir görsel seç.');return}const url=URL.createObjectURL(f);const im=new Image();im.onload=()=>{URL.revokeObjectURL(url);rawImage=im;state.design=f.name;useArt(im);$$('[data-design]').forEach(b=>b.classList.remove('selected'));$('#fileInfo').textContent=f.name;$('#artLabel').textContent='SENİN TASARIMIN';toast('Tasarım yüklendi. Görsel yalnızca bu tarayıcıda.');};im.onerror=()=>{URL.revokeObjectURL(url);toast('Görsel okunamadı. Başka bir dosya dene.')};im.src=url;};

@@ -1,4 +1,4 @@
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>INK ATLAS — 3D Dövme Atölyesi</title><link rel="stylesheet" href="style.css?v=9"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head><body>
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>INK ATLAS — 3D Dövme Atölyesi</title><link rel="stylesheet" href="style.css?v=14"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head><body>
 <header><a class="brand" href="./">INK<span>ATLAS</span><sup>®</sup></a><div class="topmeta">WEP TASARIMI <i></i> DENEYİM PROTOTİPİ</div><button id="help" class="quiet">Nasıl çalışır ↗</button></header>
 <main><aside class="intro"><div class="eyebrow">SANATINI BİR SONRAKİ BOYUTA TAŞI</div><h1>Önce gör.<br><em>Sonra karar ver.</em></h1><p class="lede">Bir fikir, bir çizgi, senin yerleşimin.<br>Tasarımını vücut üzerinde keşfet.</p><div class="step"><span>01</span><h2>Tuvalini seç</h2></div><div class="seg"><button data-model="female" class="selected">Kadın</button><button data-model="male">Erkek</button></div><label class="caption">TEN TONU</label><div id="tones"><button style="--tone:#dac3ad" data-tone="#dac3ad" class="selected" aria-label="Açık ten"></button><button style="--tone:#b78b69" data-tone="#b78b69" aria-label="Orta ten"></button><button style="--tone:#805d48" data-tone="#805d48" aria-label="Koyu ten"></button></div><button type="button" id="openAnatomy" aria-haspopup="dialog">Anatomi referansları</button><div class="step"><span>02</span><h2>Örnek tasarımlar</h2></div><p class="sub">Bir örnek seç ve 3D modelde nasıl durduğunu gör.</p><div id="designs" class="designs"><button data-design="botanical" class="selected"><span>❧</span>Botanik</button><button data-design="orbit"><span>◎</span>Yörünge</button><button data-design="serpent"><span>〰</span>Akış</button></div><label class="upload" for="upload"><b>＋ Kendi tasarımını yükle</b><small>PNG, JPG veya WebP · En fazla 10 MB</small></label><input type="file" id="upload" accept="image/png,image/jpeg,image/webp" hidden><div id="fileInfo" class="fileinfo">Özgün demo çizimleri · Botanik</div><label class="check"><input id="removeWhite" type="checkbox" checked> Beyaz arka planı kaldır</label><p class="privacy">Görselin bu tarayıcıda işlenir; sunucuya yüklenmez.</p></aside>
 <div class="studio"><section class="stage" aria-label="Etkileşimli 3D vücut önizlemesi"><div class="stage-head"><span><i class="live"></i> CANLI 3D ÖNİZLEME</span><span id="modelLabel">KADIN</span></div><div id="viewport"></div><div id="loading">3D atölye hazırlanıyor…</div><div class="history-tools" role="group" aria-label="Dövme düzenleme geçmişi">
@@ -27,16 +27,34 @@
     <button type="button" data-anatomy-model="female" aria-pressed="true">Kadın</button>
     <button type="button" data-anatomy-model="male" aria-pressed="false">Erkek</button>
   </div>
-  <div class="anatomy-frame">
-    <img width="320" height="488" alt="" hidden>
-    <p id="anatomyError" role="status" hidden>Görsel yüklenemedi. Tekrar denemek için bir açı seç.</p>
+  <div class="anatomy-options">
+    <label for="anatomyView">Açı veya detay</label>
+    <select id="anatomyView">
+      <optgroup label="Tam vücut">
+        <option value="front">Ön</option>
+        <option value="front-right">Ön sağ çapraz</option>
+        <option value="right">Sağ profil</option>
+        <option value="back-right">Arka sağ çapraz</option>
+        <option value="back">Arka</option>
+        <option value="back-left">Arka sol çapraz</option>
+        <option value="left">Sol profil</option>
+        <option value="front-left">Ön sol çapraz</option>
+      </optgroup>
+      <optgroup label="Yakın planlar">
+        <option value="arm">Kol</option>
+        <option value="torso">Gövde ve kaburga</option>
+        <option value="lower-back">Sırt ve bel</option>
+        <option value="calf">Diz ve baldır</option>
+      </optgroup>
+    </select>
+    <button type="button" id="anatomyVideoToggle" aria-pressed="false">360° videoyu aç</button>
   </div>
-  <div class="seg" role="group" aria-label="Görüş açısı">
-    <button type="button" data-angle="front" aria-pressed="true">Ön</button>
-    <button type="button" data-angle="quarter" aria-pressed="false">Çapraz</button>
-    <button type="button" data-angle="back" aria-pressed="false">Arka</button>
+  <div class="anatomy-frame">
+    <img width="768" height="1024" decoding="async" alt="" hidden>
+    <video controls playsinline muted preload="none" hidden></video>
+    <p id="anatomyError" role="status" hidden></p>
   </div>
   <p id="anatomyCaption" aria-live="polite"></p>
 </dialog>
-<script type="module" src="anatomy.js"></script>
-<script type="module" src="app.js?v=13"></script></body></html>
+<script type="module" src="anatomy.js?v=14"></script>
+<script type="module" src="app.js?v=14"></script></body></html>
