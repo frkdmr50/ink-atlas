@@ -74,6 +74,36 @@ def shape_anatomy(points, height, female):
     points[:, 0] += np.sign(points[:, 0]) * shoulder * (.013 if female else .022)
 
 
+# Horizontal slices of the female reference, normalized to model height.
+# Front and back guide width. Both side profiles guide depth.
+FEMALE_PROFILE_HEIGHT = np.array([.47, .51, .54, .58, .61, .64, .67, .71, .75, .79, .82, .86, .89, .93])
+FEMALE_PROFILE_WIDTH = np.array([1, 1.02, 1, .97, .94, .95, .87, .94, .96, .94, .93, 1.02, .95, 1])
+FEMALE_PROFILE_DEPTH = np.array([1, .96, .96, 1.02, 1.06, 1.10, 1.10, 1.02, 1.02, 1.01, 1.01, .92, .94, 1])
+FEMALE_PROFILE_CENTER = np.array([.025, .028, .044, .096, .112, .123, .124, .118, .089, .040, .021, .056, .132, .1])
+
+
+def fit_female_reference(points, height):
+    level = (points[:, 1] - .17) / height
+    # Ease between measurements to avoid ridges in the silhouette.
+    segment = np.clip(np.searchsorted(FEMALE_PROFILE_HEIGHT, level) - 1,
+                      0, len(FEMALE_PROFILE_HEIGHT) - 2)
+    start = FEMALE_PROFILE_HEIGHT[segment]
+    end = FEMALE_PROFILE_HEIGHT[segment + 1]
+    t = np.clip((level - start) / (end - start), 0, 1)
+    t = t * t * (3 - 2 * t)
+
+    def sample(values):
+        return values[segment] + (values[segment + 1] - values[segment]) * t
+
+    # Gradually release the adjustment into the arms at the shoulder joint.
+    edge = np.interp(level, [.54, .67, .73, .82], [.36, .28, .33, .43])
+    torso = np.clip((edge + .10 - np.abs(points[:, 0])) / .10, 0, 1)
+    influence = torso * torso * (3 - 2 * torso)
+    points[:, 0] *= 1 + (sample(FEMALE_PROFILE_WIDTH) - 1) * influence
+    center = sample(FEMALE_PROFILE_CENTER)
+    points[:, 2] += (points[:, 2] - center) * (sample(FEMALE_PROFILE_DEPTH) - 1) * influence
+
+
 def bake(model):
     female = model == "female"
     points = base.copy()
@@ -107,6 +137,8 @@ def bake(model):
         points[:, 0] -= sign * np.maximum(outward, 0) * influence * (.033 if female else .012)
 
     shape_anatomy(points, variant_height, female)
+    if female:
+        fit_female_reference(points, variant_height)
 
     normals = np.zeros_like(points)
     for tris in triangles.values():
