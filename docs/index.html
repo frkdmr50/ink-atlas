@@ -1,4 +1,4 @@
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>INK ATLAS — 3D Dövme Atölyesi</title><link rel="stylesheet" href="style.css?v=14"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head><body>
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>INK ATLAS — 3D Dövme Atölyesi</title><link rel="stylesheet" href="style.css?v=17"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head><body>
 <header><a class="brand" href="./">INK<span>ATLAS</span><sup>®</sup></a><div class="topmeta">WEP TASARIMI <i></i> DENEYİM PROTOTİPİ</div><button id="help" class="quiet">Nasıl çalışır ↗</button></header>
 <main><aside class="intro"><div class="eyebrow">SANATINI BİR SONRAKİ BOYUTA TAŞI</div><h1>Önce gör.<br><em>Sonra karar ver.</em></h1><p class="lede">Bir fikir, bir çizgi, senin yerleşimin.<br>Tasarımını vücut üzerinde keşfet.</p><div class="step"><span>01</span><h2>Tuvalini seç</h2></div><div class="seg"><button data-model="female" class="selected">Kadın</button><button data-model="male">Erkek</button></div><label class="caption">TEN TONU</label><div id="tones"><button style="--tone:#dac3ad" data-tone="#dac3ad" class="selected" aria-label="Açık ten"></button><button style="--tone:#b78b69" data-tone="#b78b69" aria-label="Orta ten"></button><button style="--tone:#805d48" data-tone="#805d48" aria-label="Koyu ten"></button></div><button type="button" id="openAnatomy" aria-haspopup="dialog">Anatomi referansları</button><div class="step"><span>02</span><h2>Örnek tasarımlar</h2></div><p class="sub">Bir örnek seç ve 3D modelde nasıl durduğunu gör.</p><div id="designs" class="designs"><button data-design="botanical" class="selected"><span>❧</span>Botanik</button><button data-design="orbit"><span>◎</span>Yörünge</button><button data-design="serpent"><span>〰</span>Akış</button></div><label class="upload" for="upload"><b>＋ Kendi tasarımını yükle</b><small>PNG, JPG veya WebP · En fazla 10 MB</small></label><input type="file" id="upload" accept="image/png,image/jpeg,image/webp" hidden><div id="fileInfo" class="fileinfo">Özgün demo çizimleri · Botanik</div><label class="check"><input id="removeWhite" type="checkbox" checked> Beyaz arka planı kaldır</label><p class="privacy">Görselin bu tarayıcıda işlenir; sunucuya yüklenmez.</p></aside>
 <div class="studio"><section class="stage" aria-label="Etkileşimli 3D vücut önizlemesi"><div class="stage-head"><span><i class="live"></i> CANLI 3D ÖNİZLEME</span><span id="modelLabel">KADIN</span></div><div id="viewport"></div><div id="loading">3D atölye hazırlanıyor…</div><div class="history-tools" role="group" aria-label="Dövme düzenleme geçmişi">
@@ -56,5 +56,28 @@
   </div>
   <p id="anatomyCaption" aria-live="polite"></p>
 </dialog>
+<dialog id="tattooPhoto" aria-labelledby="tattooPhotoTitle">
+  <div class="photo-picker-heading">
+    <h2 id="tattooPhotoTitle">Fotoğraftan dövmeyi ayır</h2>
+    <form method="dialog"><button type="submit" class="quiet" autofocus>Kapat</button></form>
+  </div>
+  <p id="tattooPhotoHelp">Dövmenin tamamını çerçevele. Kenarlarda biraz temiz ten bırak. Seçim alanını klavyede ok ve +/− tuşlarıyla da ayarlayabilirsin.</p>
+  <div class="photo-picker-grid">
+    <figure><figcaption>Fotoğraf · dövme alanını sürükleyerek seç</figcaption>
+      <div class="photo-source"><canvas id="tattooPhotoSource" tabindex="0" aria-label="Dövme seçim alanı" aria-describedby="tattooPhotoHelp"></canvas></div>
+      <button type="button" id="resetTattooCrop">Tüm fotoğrafı seç</button>
+    </figure>
+    <figure><figcaption>Ayıklanan dövme</figcaption>
+      <div class="photo-result"><canvas id="tattooPhotoPreview" aria-label="Ayıklanan dövme önizlemesi"></canvas></div>
+      <label for="tattooPhotoCleanup">Cilt temizleme düzeyi</label>
+      <input id="tattooPhotoCleanup" type="range" min="0" max="100" value="36">
+      <p id="tattooPhotoStatus" role="status"></p>
+    </figure>
+  </div>
+  <div class="photo-picker-actions">
+    <button type="button" id="useOriginalTattoo">Hazır çizimi doğrudan kullan</button>
+    <button type="button" id="applyTattooPhoto" disabled>Dövmeyi modele uygula</button>
+  </div>
+</dialog>
 <script type="module" src="anatomy.js?v=14"></script>
-<script type="module" src="app.js?v=16"></script></body></html>
+<script type="module" src="app.js?v=17"></script></body></html>

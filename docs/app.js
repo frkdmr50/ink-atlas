@@ -1,3 +1,4 @@
+import {createPhotoTattooPicker} from './tattoo-photo.js';
 import {addAnatomyLighting, createSkinMaterial} from './anatomy-light.js';
 import {buildArtistPreview} from './artist-preview.js?v=11';
 import { beginMobilePlacement, endMobilePlacement } from './mobile-editor.js?v=9';
@@ -407,7 +408,42 @@ async function init(){try{scene=new THREE.Scene();renderer=new THREE.WebGLRender
    requestSceneRender();
    $('#auto').setAttribute('aria-pressed', String(controls.autoRotate));
  };
- $('#upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)){toast('PNG, JPG veya WebP seç.');return}if(f.size>10*1024*1024){toast('En fazla 10 MB boyutunda bir görsel seç.');return}const url=URL.createObjectURL(f);const im=new Image();im.onload=()=>{URL.revokeObjectURL(url);rawImage=im;state.design=f.name;useArt(im);$$('[data-design]').forEach(b=>b.classList.remove('selected'));$('#fileInfo').textContent=f.name;$('#artLabel').textContent='SENİN TASARIMIN';toast('Tasarım yüklendi. Görsel yalnızca bu tarayıcıda.');};im.onerror=()=>{URL.revokeObjectURL(url);toast('Görsel okunamadı. Başka bir dosya dene.')};im.src=url;};
+ const pickPhotoTattoo = createPhotoTattooPicker((artwork, name, extracted) => {
+   rawImage = artwork;
+   state.design = name;
+   useArt(artwork);
+   $$('[data-design]').forEach(button => button.classList.remove('selected'));
+   $('#fileInfo').textContent = name + (extracted ? ' · Dövme ayıklandı' : '');
+   $('#artLabel').textContent = 'SENİN TASARIMIN';
+   toast(extracted ? 'Ayıklanan dövme modele yerleştirildi.' : 'Tasarım modele yerleştirildi.');
+ });
+ let uploadRevision = 0;
+ $('#upload').onchange = event => {
+   const input = event.target;
+   const file = input.files[0];
+   input.value = '';
+   if (!file) return;
+   const revision = ++uploadRevision;
+   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+     toast('PNG, JPG veya WebP seç.');
+     return;
+   }
+   if (file.size > 10 * 1024 * 1024) {
+     toast('En fazla 10 MB boyutunda bir görsel seç.');
+     return;
+   }
+   const url = URL.createObjectURL(file);
+   const image = new Image();
+   image.onload = () => {
+     URL.revokeObjectURL(url);
+     if (revision === uploadRevision) pickPhotoTattoo(image, file.name);
+   };
+   image.onerror = () => {
+     URL.revokeObjectURL(url);
+     if (revision === uploadRevision) toast('Görsel okunamadı. Başka bir dosya dene.');
+   };
+   image.src = url;
+ };
  const refreshInk = () => useArt(rawImage || sampleArt(state.design));
  $('#removeWhite').onchange = () => {
    $('#strongLines').disabled = !$('#removeWhite').checked;

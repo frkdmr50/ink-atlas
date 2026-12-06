@@ -233,3 +233,66 @@
   border-radius: 6px;
   font: inherit;
 }
+
+#tattooPhoto {
+  width: min(780px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100% - 20px);
+  padding: clamp(14px, 4vw, 24px);
+  color: var(--ink);
+}
+#tattooPhoto h2 { padding: 0; font-size: clamp(1.125rem, 4.5vw, 1.375rem); }
+#tattooPhoto p { margin: 8px 0; }
+.photo-picker-heading, .photo-picker-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.photo-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.photo-picker-grid figure { margin: 0; min-width: 0; }
+.photo-picker-grid figcaption { font-size: .875rem; font-weight: 600; margin-bottom: 6px; }
+.photo-source, .photo-result {
+  display: grid;
+  min-height: 100px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.photo-source { background: #e6e9df; }
+.photo-result {
+  background: repeating-conic-gradient(#e0e5db 0 25%, #f8f9f3 0 50%) 0 0 / 20px 20px;
+}
+.photo-picker-grid canvas {
+  display: block;
+  max-width: 100%;
+  max-height: min(40svh, 320px);
+  width: auto;
+  height: auto;
+}
+#tattooPhotoSource { touch-action: none; cursor: crosshair; }
+#tattooPhotoSource:focus-visible { outline: 3px solid #ad713b; outline-offset: -3px; }
+#tattooPhotoCleanup { height: 28px; margin: 0; }
+.photo-picker-grid label { display: block; margin-top: 8px; }
+#tattooPhotoStatus:empty { display: none; }
+#tattooPhoto button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+#resetTattooCrop { margin-top: 6px; }
+.photo-picker-actions { margin-top: 12px; }
+#tattooPhoto #applyTattooPhoto { background: var(--green); color: white; border-color: var(--green); }
+#applyTattooPhoto:disabled { opacity: .5; cursor: default; }
+@media (max-width: 560px) {
+  .photo-picker-grid { grid-template-columns: 1fr; gap: 12px; }
+  .photo-picker-grid canvas { max-height: min(36svh, 240px); }
+  .photo-picker-actions { flex-direction: column-reverse; align-items: stretch; }
+}
