@@ -74,21 +74,33 @@ def shape_anatomy(points, height, female):
     points[:, 0] += np.sign(points[:, 0]) * shoulder * (.013 if female else .022)
 
 
-# Horizontal slices of the female reference, normalized to model height.
+# Horizontal slices from the reference views, normalized to model height.
 # Front and back guide width. Both side profiles guide depth.
-FEMALE_PROFILE_HEIGHT = np.array([.47, .51, .54, .58, .61, .64, .67, .71, .75, .79, .82, .86, .89, .93])
-FEMALE_PROFILE_WIDTH = np.array([1, 1.02, 1, .97, .94, .95, .87, .94, .96, .94, .93, 1.02, .95, 1])
-FEMALE_PROFILE_DEPTH = np.array([1, .96, .96, 1.02, 1.06, 1.10, 1.10, 1.02, 1.02, 1.01, 1.01, .92, .94, 1])
-FEMALE_PROFILE_CENTER = np.array([.025, .028, .044, .096, .112, .123, .124, .118, .089, .040, .021, .056, .132, .1])
+PROFILE_HEIGHT = np.array([.47, .51, .54, .58, .61, .64, .67, .71, .75, .79, .82, .86, .89, .93])
+REFERENCE_PROFILES = {
+    "female": (
+        [1, 1.02, 1, .97, .94, .95, .87, .94, .96, .94, .93, 1.02, .95, 1],
+        [1, .96, .96, 1.02, 1.06, 1.10, 1.10, 1.02, 1.02, 1.01, 1.01, .92, .94, 1],
+        [.025, .028, .044, .096, .112, .123, .124, .118, .089, .040, .021, .056, .132, .1],
+        [.36, .28, .33, .43],
+    ),
+    "male": (
+        [1, .98, 1, .98, .93, .97, .96, .99, 1.03, .94, .93, .96, .96, 1],
+        [1, 1.15, 1.12, 1.06, 1.09, 1.13, 1.08, 1.06, 1.02, .96, 1, .95, .94, 1],
+        [.025, .030, .035, .069, .089, .078, .069, .056, .053, .029, .019, .071, .132, .1],
+        [.37, .33, .38, .47],
+    ),
+}
 
 
-def fit_female_reference(points, height):
+def fit_reference(points, height, model):
+    width, depth, centers, torso_edges = map(np.asarray, REFERENCE_PROFILES[model])
     level = (points[:, 1] - .17) / height
     # Ease between measurements to avoid ridges in the silhouette.
-    segment = np.clip(np.searchsorted(FEMALE_PROFILE_HEIGHT, level) - 1,
-                      0, len(FEMALE_PROFILE_HEIGHT) - 2)
-    start = FEMALE_PROFILE_HEIGHT[segment]
-    end = FEMALE_PROFILE_HEIGHT[segment + 1]
+    segment = np.clip(np.searchsorted(PROFILE_HEIGHT, level) - 1,
+                      0, len(PROFILE_HEIGHT) - 2)
+    start = PROFILE_HEIGHT[segment]
+    end = PROFILE_HEIGHT[segment + 1]
     t = np.clip((level - start) / (end - start), 0, 1)
     t = t * t * (3 - 2 * t)
 
@@ -96,12 +108,12 @@ def fit_female_reference(points, height):
         return values[segment] + (values[segment + 1] - values[segment]) * t
 
     # Gradually release the adjustment into the arms at the shoulder joint.
-    edge = np.interp(level, [.54, .67, .73, .82], [.36, .28, .33, .43])
+    edge = np.interp(level, [.54, .67, .73, .82], torso_edges)
     torso = np.clip((edge + .10 - np.abs(points[:, 0])) / .10, 0, 1)
     influence = torso * torso * (3 - 2 * torso)
-    points[:, 0] *= 1 + (sample(FEMALE_PROFILE_WIDTH) - 1) * influence
-    center = sample(FEMALE_PROFILE_CENTER)
-    points[:, 2] += (points[:, 2] - center) * (sample(FEMALE_PROFILE_DEPTH) - 1) * influence
+    points[:, 0] *= 1 + (sample(width) - 1) * influence
+    center = sample(centers)
+    points[:, 2] += (points[:, 2] - center) * (sample(depth) - 1) * influence
 
 
 def bake(model):
@@ -137,8 +149,7 @@ def bake(model):
         points[:, 0] -= sign * np.maximum(outward, 0) * influence * (.033 if female else .012)
 
     shape_anatomy(points, variant_height, female)
-    if female:
-        fit_female_reference(points, variant_height)
+    fit_reference(points, variant_height, model)
 
     normals = np.zeros_like(points)
     for tris in triangles.values():

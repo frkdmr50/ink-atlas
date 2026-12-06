@@ -4,7 +4,7 @@ import { beginMobilePlacement, endMobilePlacement } from './mobile-editor.js?v=9
 import * as THREE from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js?v=4';
 import {DecalGeometry} from './vendor/DecalGeometry.js';
-import {loadBodies, SKIN} from './body-mesh.js?v=15';
+import {loadBodies, SKIN} from './body-mesh.js?v=16';
 import {bindPlacement} from './placement.js?v=8';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const state={model:'female',region:'arm',side:'left',design:'botanical',size:100,width:100,rotation:0,opacity:90,ink:'original',strongLines:false,tone:'#dac3ad',mode:'orbit'};

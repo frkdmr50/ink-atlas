@@ -76,7 +76,7 @@ export function readBody(buffer) {
 }
 
 async function getAsset(filename) {
-  const response = await fetch(new URL('models/' + filename + '?v=15', import.meta.url));
+  const response = await fetch(new URL('models/' + filename + '?v=16', import.meta.url));
   if (!response.ok) throw new Error('Anatomy asset unavailable: ' + filename);
   return response;
 }
